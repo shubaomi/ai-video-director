@@ -9,7 +9,7 @@
 | 你的任务 | 导演的处理 |
 | --- | --- |
 | 只有故事或脚本 | 拆解镜头、表演、道具归属和前后状态，列出还缺什么 |
-| 需要一个原创虚构镜头 | 离线预览要发送的文案；逐次授权后可尝试匿名 Wan 文生视频 |
+| 需要一个原创虚构镜头 | 在匿名 Wan 与智谱 CogVideoX-Flash 之间筛选免费候选，逐镜授权后才提交 |
 | 已经有生成视频 | 校验原片、时长、权利与选片状态。完整合格的单片优先原样复制 |
 | 需要配乐、字幕或多镜连接 | 优先保留视频流；烧字、裁剪等需要时再渲染，保留时间轴和文字旁车 |
 | 给实录项目补镜 | 只交约定镜头和交接清单，不接管实录时间轴 |
@@ -57,8 +57,9 @@ python -B -X utf8 scripts/shot.py ../pine-demo S01
 
 ## 联网与隐私
 
-- [按镜头生成](references/zerogpu.md)仅支持单段可公开的虚构文字，固定 Wan 2.2、832×480、约 5 秒、无声。另有独立的固定动作基准。它们不是通用多厂商自动调度器。[模拟路由](references/simulation.md)只用于本地测试。
-- 真实入口依赖第三方社区 Space，可能限流、变更或停机。先核对 [ZeroGPU 当前政策](https://huggingface.co/docs/hub/spaces-zerogpu)、部署、授权与服务端免费限制。估算耗时不是可用余额。没有付费后备路径；结果未知时只查原单。
+- [免费路由](references/free-routing.md)：`python -B -X utf8 scripts/shot.py PROJECT S01 --route-free` 仅离线推荐；`--check-free` 另查公开部署或官方价格，不带密钥或提示词。新场可用 `auto-free` 询价；确定具体型号后才可按摘要发单。结果未知先查原单，不跨平台重试。[模拟路由](references/simulation.md)另用于本地测试。
+- 可选智谱通道固定 [CogVideoX-Flash 免费型号](https://docs.bigmodel.cn/cn/guide/start/pricing.md)，需本机已有的 `ZHIPUAI_API_KEY`、独立核实的账户零支出保护和逐镜授权。已验证公开价格读取并模拟异步闭环，未经真实账号出片验证。不同型号、水印和时长不视为等价。仅做内部测试。
+- [匿名 Wan](references/zerogpu.md) 依赖第三方社区 Space，可能限流、变更或停机。先核对 [ZeroGPU 当前政策](https://huggingface.co/docs/hub/spaces-zerogpu)、部署、授权与服务端免费限制。估算耗时不是可用余额。没有付费后备路径。
 - 不要发送未公开故事、人物身份、文件路径、密钥或他人的私有内容。项目、媒体、生成账本和审片记录放在仓库外。不要分享整个工程目录。
 - 商用或公开作品前，自行确认素材、音乐、字体、服务及模型许可。工具不会代为发布。
 
