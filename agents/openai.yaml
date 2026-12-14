@@ -1,0 +1,3 @@
+interface:
+  display_name: "AI 视频创作导演"
+  short_description: "规划角色表演，按授权生成短镜头，复核连续性并交付本地成片"

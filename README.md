@@ -1,0 +1,75 @@
+# AI Video Director
+
+一个给 Codex 使用的 AI 视频导演 Skill。从一句故事梗概出发，先设计镜头，再验收动作，最后交付一个镜头或一部完整视频。自带 Python 命令行工具，默认离线，不依赖其他 Skill。
+
+> 例：一颗松果从木凳上滚下来。怎么让人看出下面的苔藓很软？镜头要拍到它落下、苔藓压低、松果轻轻弹起并停住。只把静态图往前推，不能算完成了这个动作。
+
+## 能做什么
+
+| 你的任务 | 导演的处理 |
+| --- | --- |
+| 只有故事或脚本 | 拆解镜头、表演、道具归属和前后状态，列出还缺什么 |
+| 需要一个原创虚构镜头 | 离线预览要发送的文案；逐次授权后可尝试匿名 Wan 文生视频 |
+| 已经有生成视频 | 校验原片、时长、权利与选片状态。完整合格的单片优先原样复制 |
+| 需要配乐、字幕或多镜连接 | 优先保留视频流；烧字、裁剪等需要时再渲染，保留时间轴和文字旁车 |
+| 给实录项目补镜 | 只交约定镜头和交接清单，不接管实录时间轴 |
+| 只改封面或发布文案 | 引用已交付母版，不重新渲染或上传 |
+
+这不是本地视频模型，也不会自动购买算力。**收到视频 ≠ 表演通过 ≠ 已批准交付。** 真实模型可能改变服饰、视线或人物外形。程序能核对时间戳和文件摘要，不能代替人看完整动作或判断相似度。
+
+## 安装和使用
+
+准备 Python 3.12+ 和可从 PATH 调用的 FFmpeg、ffprobe（需 libx264、libass；烧录中文需本机有可用中文字形）。脚本仅使用 Python 标准库。
+
+安装到个人 Codex 技能目录时，选择一个尚不存在的目标。以下以 PowerShell 为例：
+
+```powershell
+$homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME ".codex" }
+$skill = Join-Path $homeDir "skills/ai-video-director"
+git clone https://github.com/shubaomi/ai-video-director.git $skill
+Set-Location $skill
+```
+
+只想用命令行也可直接克隆到普通开发目录。重新打开 Codex 会话后，可尝试：
+
+> $ai-video-director 帮我设计一个无对白的奇幻短片。先列镜头、动作和相邻接点，不要联网。
+>
+> $ai-video-director 我已有三条生成片。先核对每镜素材、动作和缺失情节，给我一份能否组装的判断。
+
+### 两分钟离线体验
+
+在仓库根目录运行，示例工程建在仓库**外**。若同名工程已存在，换一个新路径，不要删除旧工程。
+
+```sh
+python -B -X utf8 scripts/director.py ../pine-demo init pine --example
+python -B -X utf8 scripts/director.py ../pine-demo plan
+python -B -X utf8 scripts/shot.py ../pine-demo S01
+```
+
+第二步返回 `review` 和待补镜头 `S01`；第三步返回 `dry_run`、公开提示、接收方、参数与请求摘要。**这三步不会发单，也不会生成 MP4。** 正式项目省略 `--example`，由 Skill 根据委托填写分镜，不把示例当成成片。
+
+### 从素材到交付
+
+1. **导入**：`python -B -X utf8 scripts/director.py PROJECT import FILE --rights licensed`。按实际权利选 licensed 或 owned。项目保存哈希校验副本，原文件不改动。
+2. **审片**：把返回的资产写入对应分镜，先记 received。实速看完整动作，慢看手、眼神和接点。确认后才把 `plan` 返回的对应 `selection_keys` 值填入该镜 `selection`，记录依据并标记 selected；更换素材或裁切范围须重审。
+3. **制作**：对同一工程运行 `plan`，确认齐备后运行 `build`。候选位于 `versions/<指纹>/`，修改后不覆盖旧片。
+4. **交付**：作者明确批准具体版本后，按[项目与验收合同](references/local.md)记录复核结论，运行 `deliver`。交付位于 `deliveries/<指纹>/`。批准记录不是数字签名，务必核对实际授权。
+
+## 联网与隐私
+
+- [按镜头生成](references/zerogpu.md)仅支持单段可公开的虚构文字，固定 Wan 2.2、832×480、约 5 秒、无声。另有独立的固定动作基准。它们不是通用多厂商自动调度器。[模拟路由](references/simulation.md)只用于本地测试。
+- 真实入口依赖第三方社区 Space，可能限流、变更或停机。先核对 [ZeroGPU 当前政策](https://huggingface.co/docs/hub/spaces-zerogpu)、部署、授权与服务端免费限制。估算耗时不是可用余额。没有付费后备路径；结果未知时只查原单。
+- 不要发送未公开故事、人物身份、文件路径、密钥或他人的私有内容。项目、媒体、生成账本和审片记录放在仓库外。不要分享整个工程目录。
+- 商用或公开作品前，自行确认素材、音乐、字体、服务及模型许可。工具不会代为发布。
+
+## 验证与维护
+
+```sh
+python -B -X utf8 -m unittest discover -s tests -v
+```
+
+测试使用临时合成媒体和模拟网络响应，无须登录，也不会消耗在线额度。通过测试不代表远端当前可用或生成效果已获认可。
+
+入口：[SKILL.md](SKILL.md) · [表演与连续性](references/direction.md) · [工程格式](references/local.md) · [真实接口](references/zerogpu.md) · [离线路由](references/simulation.md)
+
+仓库使用文件白名单。新增源码时同步检查 `.gitignore`，不要强制添加项目文件、请求回执或真实媒体。
