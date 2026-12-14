@@ -10,6 +10,7 @@
 | --- | --- |
 | 只有故事或脚本 | 拆解镜头、表演、道具归属和前后状态，列出还缺什么 |
 | 需要一个原创虚构镜头 | 在匿名 Wan 与智谱 CogVideoX-Flash 之间筛选免费候选，逐镜授权后才提交 |
+| 继续免费续拍 | [手动批次](references/daily.md)：沿用原工程，先排除已有订单，逐单验证 HF 个人免费余额，取回后等审片 |
 | 已经有生成视频 | 校验原片、时长、权利与选片状态。完整合格的单片优先原样复制 |
 | 需要配乐、字幕或多镜连接 | 优先保留视频流；烧字、裁剪等需要时再渲染，保留时间轴和文字旁车 |
 | 给实录项目补镜 | 只交约定镜头和交接清单，不接管实录时间轴 |
@@ -19,7 +20,7 @@
 
 ## 安装和使用
 
-准备 Python 3.12+ 和可从 PATH 调用的 FFmpeg、ffprobe（需 libx264、libass；烧录中文需本机有可用中文字形）。脚本仅使用 Python 标准库。
+准备 Python 3.12+ 和可从 PATH 调用的 FFmpeg、ffprobe（需 libx264、libass；烧录中文需本机有可用中文字形）。离线操作只需 Python 标准库。可选的 HF 个人免费联网模式另需同一 Python 环境里的 huggingface_hub、httpx 和已有的本机个人登录。
 
 安装到个人 Codex 技能目录时，选择一个尚不存在的目标。以下以 PowerShell 为例：
 
@@ -57,6 +58,7 @@ python -B -X utf8 scripts/shot.py ../pine-demo S01
 
 ## 联网与隐私
 
+- [手动续拍](references/daily.md)：`python -I -B -X utf8 scripts/daily/wan.py PROJECT` 仅在本地列出候选、被挡原因和未导入的待审文件。明确启动后才联网，单次串行，余量不足即停。无定时器，不轮换账号或切换付费模型。
 - [免费路由](references/free-routing.md)：`python -B -X utf8 scripts/shot.py PROJECT S01 --route-free` 仅离线推荐；`--check-free` 另查公开部署或官方价格，不带密钥或提示词。新场可用 `auto-free` 询价；确定具体型号后才可按摘要发单。结果未知先查原单，不跨平台重试。[模拟路由](references/simulation.md)另用于本地测试。
 - 可选智谱通道固定 [CogVideoX-Flash 免费型号](https://docs.bigmodel.cn/cn/guide/start/pricing.md)，需本机已有的 `ZHIPUAI_API_KEY`、独立核实的账户零支出保护和逐镜授权。已验证公开价格读取并模拟异步闭环，未经真实账号出片验证。不同型号、水印和时长不视为等价。仅做内部测试。
 - [匿名 Wan](references/zerogpu.md) 依赖第三方社区 Space，可能限流、变更或停机。先核对 [ZeroGPU 当前政策](https://huggingface.co/docs/hub/spaces-zerogpu)、部署、授权与服务端免费限制。估算耗时不是可用余额。没有付费后备路径。

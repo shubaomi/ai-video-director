@@ -15,7 +15,11 @@
 !/references/simulation.md
 !/references/zerogpu.md
 !/references/free-routing.md
+!/references/daily.md
 /scripts/*
+!/scripts/daily/
+/scripts/daily/*
+!/scripts/daily/wan.py
 !/scripts/director.py
 !/scripts/media.py
 !/scripts/router.py
@@ -29,3 +33,4 @@
 !/tests/test_zerogpu.py
 !/tests/test_shot.py
 !/tests/test_free_route.py
+!/tests/test_daily.py
