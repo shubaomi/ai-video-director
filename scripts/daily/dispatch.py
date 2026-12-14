@@ -27,7 +27,7 @@ def provider(p):
     return "original_entry"
 
 
-def candidate(root, sid, fingerprint, allow, flex):
+def candidate(root, sid, fingerprint, allow, flex, ledger_root=None):
     project, node = shot.planned(root, sid)
     preferred = c.MODELS.get(node["model"])
     unlocked = node["model"] == "auto-free"
@@ -37,7 +37,7 @@ def candidate(root, sid, fingerprint, allow, flex):
         scene = [n for n in d.read(root, "shots.json")["shots"] if n["scene_id"] == node["scene_id"]]
         d.need(not any(n.get("asset") or n.get("request_project") or n.get("request_shot")
                        or n.get("model_locked") or n["review"] != "planned"
-                       or w.slot(root, n["shot_id"]).parent.exists() for n in scene),
+                       or w.slot(ledger_root or root, n["shot_id"]).parent.exists() for n in scene),
                "scene is not unbound")
     offers = []
     for name in options:
@@ -46,11 +46,12 @@ def candidate(root, sid, fingerprint, allow, flex):
     return offers
 
 
-def preview(root, ids, allow, flex):
+def preview(root, ids, allow, flex, *, ledger_root=None):
     d.need(1 <= len(ids) <= MAX_SHOTS and len(set(ids)) == len(ids)
            and set(flex) <= set(ids) and allow and len(set(allow)) == len(allow)
            and set(allow) <= MODELS.keys(), "scope")
-    report = w.scan(root, all_models=True, independent=True)
+    ledger_root = ledger_root or root
+    report = w.scan(root, all_models=True, independent=True, ledger_root=ledger_root)
     fp = report["fingerprint"]
     holds = dict(report["holds"])
     known = {n["shot_id"] for n in d.read(root, "shots.json")["shots"]}
@@ -59,7 +60,7 @@ def preview(root, ids, allow, flex):
     for sid, cause in list(holds.items()):
         if cause != "reconcile":
             continue
-        _, record = c.record(root, sid)
+        _, record = c.record(ledger_root, sid)
         name = provider(record)
         if name in allow and sid in ids:
             recover[sid] = dict(provider=name, request=record["request"])
@@ -70,7 +71,7 @@ def preview(root, ids, allow, flex):
         if sid not in report["eligible"]:
             continue
         try:
-            offers = candidate(root, sid, fp, allow, sid in flex)
+            offers = candidate(root, sid, fp, allow, sid in flex, ledger_root)
         except ValueError:
             holds[sid] = "verify_scene_or_prompt"
             continue
@@ -105,21 +106,22 @@ def temporary(exc):
 def issue(root, offer, verify):
     if offer["provider"] == "kaggle":
         def claim(root, p, **extra):
-            verify()
+            verify(extra["identity"])
             return c.reserve_slot(root, p, **extra)
         return c.push(root, offer, claim=claim)
     identity, info, auth = w.account()
     if info["remaining_s"] < w.COST:
         raise c.Insufficient()
     service = w.z.probe(w.z.WAN)
-    verify()
+    verify(identity)
     return w.place(root, offer["preview"], service, identity, info, auth)
 
 
-def run(root, ids, allow, flex, key, *, seconds=SECONDS):
+def run(root, ids, allow, flex, key, *, seconds=SECONDS, ledger_root=None, before=None, check=None):
     d.need(type(seconds) is int and 1 <= seconds <= SECONDS, "invalid deadline")
     end = clock() + seconds
-    batch = preview(root, ids, allow, flex)
+    ledger_root = ledger_root or root
+    batch = preview(root, ids, allow, flex, ledger_root=ledger_root)
     d.need(batch["key"] == key, "review current scope")
     jobs = batch["jobs"].copy()
     closed = batch["closed"].copy()
@@ -129,6 +131,8 @@ def run(root, ids, allow, flex, key, *, seconds=SECONDS):
     failures = dict.fromkeys(allow, 0)
 
     def guard():
+        if check:
+            check()
         if clock() >= end:
             raise Deadline
 
@@ -137,32 +141,35 @@ def run(root, ids, allow, flex, key, *, seconds=SECONDS):
         sleep(min(delay, max(0, end - clock())))
         guard()
 
-    def verify(p):
+    def verify(p, identity):
         sid = p["shot"]
-        report = w.scan(root, all_models=True, independent=True)
+        report = w.scan(root, all_models=True, independent=True, ledger_root=ledger_root)
         if (report["fingerprint"] != batch["fingerprint"] or sid not in report["eligible"]
-                or p not in candidate(root, sid, report["fingerprint"], allow, sid in flex)):
+                or p not in candidate(root, sid, report["fingerprint"], allow, sid in flex, ledger_root)):
             raise Changed
         guard()
+        if before:
+            before(p, identity)
+            guard()
 
     def attempt(sid, name, offer=None):
         for index in range(ATTEMPTS):
             guard()
             try:
                 if offer is None:
-                    _, record = c.record(root, sid)
+                    _, record = c.record(ledger_root, sid)
                     if provider(record) != name or (sid in batch["recover"] and
                             record["request"] != batch["recover"][sid]["request"]):
                         raise Changed
-                    return c.collect(root, sid)
-                return issue(root, offer, lambda: verify(offer))
+                    return c.collect(ledger_root, sid)
+                return issue(ledger_root, offer, lambda identity: verify(offer, identity))
             except (Changed, Deadline):
                 raise
             except c.Insufficient:
                 return dict(state="insufficient")
             except Exception as exc:
                 # Never infer a missing remote job from a timeout, error or empty response.
-                if offer is not None and w.slot(root, sid).exists():
+                if offer is not None and w.slot(ledger_root, sid).exists():
                     return dict(state="reconcile")
                 events.append(dict(shot=sid, provider=name, attempt=index+1, error=type(exc).__name__))
                 if not temporary(exc) or index == ATTEMPTS-1:

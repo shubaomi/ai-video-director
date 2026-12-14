@@ -132,14 +132,14 @@ def ledger(root):
     return states, files
 
 
-def scan(root, *, all_models=False, independent=False):
+def scan(root, *, all_models=False, independent=False, ledger_root=None):
     d.need(not root.is_symlink() and not root.is_junction()
            and not root.resolve().is_relative_to(SKILL), "separate project required")
     plan = d.plan(root)
     project = d.brief(root)
     nodes = d.read(root, "shots.json")["shots"]
     d.need(router.digest([project, nodes]) == plan["fingerprint"], "project changed")
-    states, files = ledger(root)
+    states, files = ledger(ledger_root or root)
     holds = {}
     review_files = {}
     eligible = []

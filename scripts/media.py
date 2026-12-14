@@ -169,6 +169,9 @@ def copy_streams(folder, out, sources, b, track):
                 file = folder/f"part{i}.mp4"
                 ff([*source(s["path"]),"-map","0:v:0","-c:v","copy",file])
                 f.write(f"file '{file.name}'\n")
+                # MP4 container duration can round 81/16 seconds up to 5063 ms.
+                # Give concat the exact frame clock so rounding never shifts a cut.
+                f.write(f"duration {float(s['count']/Fraction(b['fps'])):.9f}\n")
         args = ["-protocol_whitelist","file","-f","concat","-safe","1",
                 "-auto_convert","0","-i","concat.txt"]
     if track:
@@ -208,7 +211,7 @@ def copy_streams(folder, out, sources, b, track):
             if got!=h or max(abs(a-pts-offset),abs(btime-dts-offset),abs(c-duration))>.0001:
                 raise ValueError("video packet or timestamp changed")
             cursor += 1
-        offset += s["meta"]["duration"]
+        offset += float(s["count"]/Fraction(b["fps"]))
     if cursor!=len(actual):
         raise ValueError("unexpected packets")
     for i in range(len(sources)):
