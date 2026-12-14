@@ -10,7 +10,7 @@
 | --- | --- |
 | 只有故事或脚本 | 拆解镜头、表演、道具归属和前后状态，列出还缺什么 |
 | 需要一个原创虚构镜头 | 在匿名 Wan 与智谱 CogVideoX-Flash 之间筛选免费候选，逐镜授权后才提交 |
-| 继续免费续拍 | [手动批次](references/daily.md)：沿用原工程，先排除已有订单，逐单验证 HF 个人免费余额，取回后等审片 |
+| 继续免费续拍 | [多渠道入口](references/channels.md)：按原订单与场景锁选择 HF、实验性 Kaggle 私有 Notebook，或交接到 Google Flow 网页 |
 | 已经有生成视频 | 校验原片、时长、权利与选片状态。完整合格的单片优先原样复制 |
 | 需要配乐、字幕或多镜连接 | 优先保留视频流；烧字、裁剪等需要时再渲染，保留时间轴和文字旁车 |
 | 给实录项目补镜 | 只交约定镜头和交接清单，不接管实录时间轴 |
@@ -57,6 +57,10 @@ python -B -X utf8 scripts/shot.py ../pine-demo S01
 4. **交付**：作者明确批准具体版本后，按[项目与验收合同](references/local.md)记录复核结论，运行 `deliver`。交付位于 `deliveries/<指纹>/`。批准记录不是数字签名，务必核对实际授权。
 
 ## 联网与隐私
+
+在 Skill 根目录运行 `python -I -B -X utf8 scripts/daily/channels.py PROJECT` 查看本地候选，加 `--check` 只读联查 HF 与 Kaggle。既有本机登录有效时不必再打开浏览器。新场可比较渠道，旧场不因额度用尽换模型。
+
+Kaggle 需另有已登录的官方 CLI，GPU 配额按小时，非每日视频次数。已做过本地请求构造与模拟回收，未验证云端模型运行。Flow 使用官方网页生成，脚本只登记和回收，不读取 Cookie，不将网页点数当 API 余额。见[命令和边界](references/channels.md)。
 
 - [手动续拍](references/daily.md)：`python -I -B -X utf8 scripts/daily/wan.py PROJECT` 仅在本地列出候选、被挡原因和未导入的待审文件。明确启动后才联网，单次串行，余量不足即停。无定时器，不轮换账号或切换付费模型。
 - [免费路由](references/free-routing.md)：`python -B -X utf8 scripts/shot.py PROJECT S01 --route-free` 仅离线推荐；`--check-free` 另查公开部署或官方价格，不带密钥或提示词。新场可用 `auto-free` 询价；确定具体型号后才可按摘要发单。结果未知先查原单，不跨平台重试。[模拟路由](references/simulation.md)另用于本地测试。

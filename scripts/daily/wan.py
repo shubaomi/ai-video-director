@@ -132,7 +132,7 @@ def ledger(root):
     return states, files
 
 
-def scan(root):
+def scan(root, *, all_models=False):
     d.need(not root.is_symlink() and not root.is_junction()
            and not root.resolve().is_relative_to(SKILL), "separate project required")
     plan = d.plan(root)
@@ -166,7 +166,7 @@ def scan(root):
             holds[sid] = "linked_order"
         elif prev:
             holds[sid] = "previous_shot"
-        elif node["model"] != z.WAN.model or not node.get("public_prompt"):
+        elif (not all_models and node["model"] != z.WAN.model) or not node.get("public_prompt"):
             holds[sid] = "model_or_prompt"
         else:
             # Structural shortlist only. shot.prepare validates disclosure fields before preview.

@@ -77,7 +77,7 @@ def history(root, sid):
             order = d.local(root, ".local/wan/"+folder.name+"/"+slot.name)
             p = d.read(order,"pending.json")
             provider = p.get("provider","wan")
-            d.need(provider in ("wan","bigmodel"), "invalid provider")
+            d.need(provider in ("wan","bigmodel","kaggle","flow"), "invalid provider")
             result = d.read(order,"result.json") if d.local(order,"result.json").exists() else {}
             if result:
                 d.need(result["request"] == p["request"], "inconsistent order")
@@ -87,6 +87,8 @@ def history(root, sid):
                                      provider=provider, request=p["request"]), failed
             if folder.name == router.digest(sid):
                 failed.add(p["request"])
+                if provider in ("kaggle", "flow"):
+                    return blocked, dict(state="failed", provider=provider, request=p["request"]), failed
             reason = result.get("reason")
             if result.get("state") == "failed" and reason in (
                     "quota","rate limit","busy","billing_block"):
@@ -153,7 +155,9 @@ def run(root, sid, *, execute=None, resume=None, route=False, check=False,
     for slot in entries:
         d.need(re.fullmatch(r"\d{8}", slot.name), "unexpected ledger entry")
         order = d.local(root, folder + "/" + slot.name)
-        prior = d.read(order, "pending.json")["request"]
+        record = d.read(order, "pending.json")
+        d.need(record.get("provider") not in ("kaggle", "flow"), "use original channel")
+        prior = record["request"]
         if prior == key:
             return collect(root, order, key)
         if resume is None:
