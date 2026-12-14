@@ -17,12 +17,14 @@
 !/references/free-routing.md
 !/references/daily.md
 !/references/channels.md
+!/references/queue.md
 /scripts/*
 !/scripts/daily/
 /scripts/daily/*
 !/scripts/daily/wan.py
 !/scripts/daily/channels.py
 !/scripts/daily/notebook.py
+!/scripts/daily/dispatch.py
 !/scripts/director.py
 !/scripts/media.py
 !/scripts/router.py
@@ -38,3 +40,4 @@
 !/tests/test_free_route.py
 !/tests/test_daily.py
 !/tests/test_channels.py
+!/tests/test_dispatch.py

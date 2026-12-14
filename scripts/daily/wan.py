@@ -132,7 +132,7 @@ def ledger(root):
     return states, files
 
 
-def scan(root, *, all_models=False):
+def scan(root, *, all_models=False, independent=False):
     d.need(not root.is_symlink() and not root.is_junction()
            and not root.resolve().is_relative_to(SKILL), "separate project required")
     plan = d.plan(root)
@@ -158,7 +158,7 @@ def scan(root, *, all_models=False):
             holds[sid] = reason
             if reason == "review" and not node.get("asset"):
                 review_files[sid] = files[router.digest(sid)]
-        elif blocked or plan["route"] != "review" or plan.get("joins_to_check"):
+        elif (blocked and not independent) or plan["route"] != "review" or plan.get("joins_to_check"):
             holds[sid] = "project_hold"
         elif node.get("asset") or node["review"] != "planned":
             holds[sid] = "review"
@@ -224,6 +224,28 @@ def collect(root, sid):
         return fetch_order(order, key, sid)
 
 
+def place(root, proposal, service, identity, info, auth):
+    """Single transport boundary shared by the checked batch and bounded dispatcher."""
+    sid = proposal["shot"]
+    d.need(service["reservation_s"] == proposal["gpu_seconds"] == COST
+           and info["remaining_s"] >= COST and proposal["cash_limit"] == proposal["attachments"] == 0,
+           "unverified order")
+    order = slot(root, sid)
+    key = router.digest([POOL, proposal["request"]])
+    session = secrets.token_hex(16)
+    order.mkdir(parents=True, exist_ok=False)
+    d.write(order/"pending.json", model=z.WAN.model, request=key, content_digest=proposal["request"],
+            session=session, identity=identity, created=time.time(), provider="wan",
+            pool=POOL, scope="public_text_only", service=service, free_before_s=info["remaining_s"])
+    try:
+        with transport(auth, session, proposal["public_prompt"]):
+            event = z.submit(session, z.WAN, prompt=proposal["public_prompt"])
+            d.write(order/"event.json", request=key, event=event)
+            return fetch_order(order, key, sid)
+    except Exception as exc:
+        return dict(state="reconcile", shot=sid, error=type(exc).__name__)
+
+
 def execute(root, ids, batch):
     plan = preview(root, ids)
     received = []
@@ -240,20 +262,7 @@ def execute(root, ids, batch):
             return dict(state="insufficient", received=received, **info)
         d.need(router.digest([d.brief(root), d.read(root, "shots.json")["shots"]])
                == plan["fingerprint"], "project changed during account check")
-        order = slot(root, sid)
-        key = router.digest([POOL, proposal["request"]])
-        session = secrets.token_hex(16)
-        order.mkdir(parents=True, exist_ok=False)
-        d.write(order/"pending.json", request=key, content_digest=proposal["request"],
-                session=session, identity=identity, created=time.time(), provider="wan",
-                pool=POOL, scope="public_text_only", service=service, free_before_s=info["remaining_s"])
-        try:
-            with transport(auth, session, proposal["public_prompt"]):
-                event = z.submit(session, z.WAN, prompt=proposal["public_prompt"])
-                d.write(order/"event.json", request=key, event=event)
-                result = fetch_order(order, key, sid)
-        except Exception as exc:
-            return dict(state="reconcile", shot=sid, received=received, error=type(exc).__name__)
+        result = place(root, proposal, service, identity, info, auth)
         if result["state"] != "received":
             return dict(**result, received=received)
         received.append(result)

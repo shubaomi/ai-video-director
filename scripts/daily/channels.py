@@ -102,20 +102,31 @@ def prepare(root, sid):
     _, node = shot.planned(root, sid)
     d.need(node["model"] in MODELS, "pin a supported model first")
     channel = MODELS[node["model"]]
-    data = dict(provider=channel, model=node["model"], shot=sid, public_prompt=node["public_prompt"],
-                fingerprint=report["fingerprint"], cash_limit=0, media_uploads=0)
+    preview = w.preview(root, [sid]) if channel == "hf" else None
+    return proposal(node, node["model"], report["fingerprint"], preview)
+
+
+def proposal(node, model, fingerprint, preview=None):
+    channel = MODELS[model]
+    data = dict(provider=channel, model=model, shot=node["shot_id"], public_prompt=node["public_prompt"],
+                fingerprint=fingerprint, cash_limit=0, media_uploads=0)
     if channel == "kaggle":
         data.update(timeout_s=nb.LIMIT_S, target="832x480/81@16", accelerator=nb.ACCELERATOR,
                     program=router.digest(nb.make("owner", "slug", node["public_prompt"])))
     elif channel == "flow":
         data.update(site=SITE, count=1, target="1280x720/6s")
     else:
-        data.update(preview=w.preview(root, [sid]))
+        d.need(preview is not None, "missing HF preview")
+        data.update(preview=preview)
     return dict(**data, request=router.digest(data))
 
 
 def reserve(root, p, **extra):
     d.need(p == prepare(root, p["shot"]), "changed project")
+    return reserve_slot(root, p, **extra)
+
+
+def reserve_slot(root, p, **extra):
     order = w.slot(root, p["shot"])
     order.mkdir(parents=True, exist_ok=False)
     d.write(order/"pending.json", provider=p["provider"], request=p["request"],
@@ -130,6 +141,15 @@ def start(root, sid, key):
         checked = w.check(root, [sid])
         d.need(p["preview"] == {k: checked[k] for k in p["preview"]}, "HF request changed")
         return w.execute(root, [sid], checked["batch"])
+    return push(root, p)
+
+
+class Insufficient(ValueError):
+    pass
+
+
+def push(root, p, *, claim=reserve):
+    sid, key = p["shot"], p["request"]
     user = owner()
     slug = "avd-" + secrets.token_hex(12)
     bundle = nb.make(user, slug, p["public_prompt"])
@@ -138,8 +158,9 @@ def start(root, sid, key):
             with (Path(tmp)/name).open("x", encoding="utf-8") as f:
                 json.dump(obj, f)
         quota = gpu()
-        d.need(quota["state"] == "available", "GPU unavailable")
-        order = reserve(root, p, slug=slug, identity=router.digest(user), quota=quota)
+        if quota["state"] != "available":
+            raise Insufficient("GPU unavailable")
+        order = claim(root, p, slug=slug, identity=router.digest(user), quota=quota)
         # The nonce is durable before submission. Timeouts never cause another push.
         result = cli("kernels", "push", "-p", tmp, "-t", str(nb.LIMIT_S),
                      "--accelerator", nb.ACCELERATOR)
