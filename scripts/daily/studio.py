@@ -42,7 +42,7 @@ def preview(root, ids, allow, days, rights, run_id="initial"):
     prompts = {}
     for sid in ids:
         n = index[sid]
-        if n.get("asset") or n.get("request_project") or n.get("request_shot"):
+        if "local_design" in n or n.get("asset") or n.get("request_project") or n.get("request_shot"):
             continue
         variants = n.get("public_variants", [])
         d.need(isinstance(variants, list) and len(variants) <= 2, "at most two retakes")
@@ -128,7 +128,7 @@ def project_view(root, folder, work, spec, state):
                 if choices:
                     node.update(shot_id=tid, public_prompt=choices[number])
                 elif not asset:
-                    reasons[sid] = "linked_order"
+                    reasons[sid] = "create_local" if "local_design" in node else "linked_order"
                     break
                 status = states.get(router.digest(tid))
                 if not asset and status not in ("review", "failed"):
@@ -162,6 +162,8 @@ def project_view(root, folder, work, spec, state):
                 context = router.digest([d.sha(path), node, previous.get(scene)])
                 if not decision:
                     view = screening.inspect(folder, path, node, previous.get(scene))
+                    if "local_design" in node:
+                        view["local_design"] = node["local_design"]
                     reviews.append(dict(**view, shot=sid, take=tid, number=number,
                                         context=context,
                                         motion_required=node.get("motion_required") is True))

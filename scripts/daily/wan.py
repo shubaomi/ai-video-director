@@ -90,8 +90,7 @@ def transport(auth, session, prompt=None):
 
 
 def slot(root, sid):
-    d.need(d.ID.fullmatch(sid), "invalid shot")
-    return d.local(root, ".local/wan/" + router.digest(sid) + "/00000000")
+    return d.local(d.order_folder(root, sid), "00000000")
 
 
 def valid_media(media):
@@ -152,6 +151,8 @@ def scan(root, *, all_models=False, independent=False, ledger_root=None):
         if sid in pending:
             scenes.add(scene)
         reason = states.get(router.digest(sid))
+        if reason and "local_design" in node:
+            raise ValueError("local shot conflicts with prior order in ledger")
         if node.get("asset") and sid not in pending:
             continue
         if reason:
@@ -162,6 +163,8 @@ def scan(root, *, all_models=False, independent=False, ledger_root=None):
             holds[sid] = "project_hold"
         elif node.get("asset") or node["review"] != "planned":
             holds[sid] = "review"
+        elif "local_design" in node:
+            holds[sid] = "create_local"
         elif node.get("request_shot") or node.get("request_project"):
             holds[sid] = "linked_order"
         elif prev:

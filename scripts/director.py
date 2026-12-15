@@ -172,8 +172,37 @@ def review(root, fingerprint):
 
 def selection_key(shot):
     """Changing the source or either trim boundary invalidates earlier selection."""
-    return router.digest([shot["shot_id"],shot["asset"]["sha256"],
-                          shot.get("start",0),shot.get("stop","end")])
+    parts = [shot["shot_id"],shot["asset"]["sha256"],
+             shot.get("start",0),shot.get("stop","end")]
+    if "local_design" in shot:
+        parts.extend([shot["local_design"], shot["action"], shot["model"], shot["cast"],
+                      shot.get("motion_required", False), shot["entry"], shot["exit"], shot["beats"]])
+    return router.digest(parts)
+
+
+def order_folder(root, sid):
+    need(ID.fullmatch(sid), "invalid shot")
+    return local(root, ".local/wan/" + router.digest(sid))
+
+
+def check_direction(root, s):
+    fields = ACT
+    if "local_design" in s:
+        need(not order_folder(root, s["shot_id"]).exists(),
+             "local shot conflicts with prior order; reconcile original project")
+        design = s["local_design"]
+        need(isinstance(design, dict) and design.get("focus") in ("visual", "performance")
+             and type(s.get("motion_required", False)) is bool
+             and all(isinstance(design.get(k), str) and design[k].strip() for k in ("why", "check")),
+             "describe local intent and verification: "+s["shot_id"])
+        need(s["model"] != "auto-free" and not any(k in s for k in
+             ("public_prompt", "public_variants", "request_project", "request_shot")),
+             "local design cannot be a provider request")
+        if design["focus"] == "visual":
+            fields = ("intent", "change", "settle")
+    need(isinstance(s.get("action"), dict) and all(isinstance(v,str) and v.strip() for v in
+         [s["entry"],s["exit"],s["model"],s["cast"],*(s["action"].get(k) for k in fields)]),
+         "missing performance direction: "+s["shot_id"])
 
 
 def inspect(root):
@@ -197,9 +226,7 @@ def inspect(root):
                     and not (isinstance(s.get("cut_reason"), str) and s["cut_reason"].strip())):
                 joins.append([previous["shot_id"], sid])
         seen.add(sid)
-        need(all(isinstance(v,str) and v.strip() for v in
-                 [s["entry"],s["exit"],s["model"],s["cast"],*(s["action"][k] for k in ACT)]),
-             "missing performance direction: "+sid)
+        check_direction(root, s)
         lock = (s["model"],s["cast"])
         need(locks.setdefault(scene,lock)==lock,"scene continuity lock: "+scene)
         need(isinstance(s["beats"],list) and all(isinstance(x,str) and x.strip()
@@ -227,6 +254,9 @@ def inspect(root):
                 missing=sorted(set(b["required"])-beats))
     if rejected:
         return dict(base,route="needs_revision",shots=rejected),[]
+    if any("local_design" in s for s in shots):
+        base["create_local"] = [s["shot_id"] for s in shots
+                                if "local_design" in s and not s.get("asset")]
     if joins:
         return dict(base,route="review",pending=pending,joins_to_check=joins),[]
     if pending:

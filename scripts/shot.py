@@ -23,6 +23,7 @@ def planned(root, sid):
     shots = d.read(root, "shots.json")["shots"]
     index = next(i for i, item in enumerate(shots) if item["shot_id"] == sid)
     node = shots[index]
+    d.need("local_design" not in node, "local creation is not a provider request")
     d.need(node["review"] == "planned" and not node.get("asset") and node["beats"],
            "expected a planned shot")
     for other in shots:

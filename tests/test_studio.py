@@ -67,6 +67,98 @@ class Studio(unittest.TestCase):
         self.assertTrue(view["inspect_subtle_motion"])
         self.assertFalse(view["still"])
 
+    def visual(self, ready=False):
+        node = self.nodes[0]
+        for key in ("public_prompt", "public_variants"):
+            del node[key]
+        node.update(model="studio-render:1", cast="ink:1", motion_required=True,
+                    local_design=dict(focus="visual", why="precise timing", check="edge moves"),
+                    action=dict(intent="reveal", change="edge sweeps right", settle="clear"))
+        if ready:
+            node.update(asset=d.ingest(self.root, Path(self.tmp.name)/"1.mp4", "owned"),
+                        review="received")
+        self.save()
+
+    def test_local_missing_never_prompts_or_dispatches(self):
+        self.visual()
+        self.assertEqual(d.plan(self.root)["create_local"], ["S01"])
+        self.assertFalse(q.preview(self.root, ["S01"], ["hf"], ["S01"])["jobs"])
+        self.assertEqual(self.preview()["max_orders"], 0)
+        self.assertEqual(self.start()["holds"]["S01"], "create_local")
+        self.account.assert_not_called()
+        self.submit.assert_not_called()
+
+    def test_local_render_to_candidate_without_providers(self):
+        project = d.brief(self.root)
+        project["brief"].update(audio="keep", deliverable="master")
+        (self.root/"project.json").write_text(json.dumps(project), encoding="utf8")
+        self.visual(ready=True)
+        self.assertEqual(d.plan(self.root)["create_local"], [])
+        spec = s.preview(self.root, ["S01"], [], 1, "owned")
+        self.key = spec["key"]
+        screen = s.advance(self.root, self.key, start=spec)
+        self.assertEqual(screen["reviews"][0]["local_design"]["check"], "edge moves")
+        result = self.judge(screen)
+        self.assertEqual(result["state"], "candidate")
+        self.assertFalse(result["approved"])
+        self.assertEqual(Path(result["file"]).read_bytes(), self.samples[1])
+        self.account.assert_not_called()
+        self.submit.assert_not_called()
+
+    def test_mixed_only_schedules_external_scene(self):
+        self.nodes.append(dict(self.nodes[0], shot_id="S02", scene_id="side"))
+        self.visual(ready=True)
+        self.assertEqual(list(self.preview()["prompts"]), ["S02"])
+        result = self.start()
+        self.assertEqual([v["shot"] for v in result["reviews"]], ["S01", "S02"])
+        self.assertEqual(self.submit.call_count, 1)
+
+    def test_local_motion_change_invalidates_static_selection(self):
+        self.visual()
+        node = self.nodes[0]
+        node.update(motion_required=False, review="selected", evidence="static fixture",
+                    asset=d.ingest(self.root, Path(self.tmp.name)/"0.mp4", "owned"))
+        node["selection"] = d.selection_key(node)
+        node["motion_required"] = True
+        self.save()
+        self.assertEqual(d.plan(self.root)["pending"], ["S01"])
+        self.assertEqual(self.start()["state"], "blocked")
+        self.submit.assert_not_called()
+
+    def test_local_design_does_not_adopt_old_order(self):
+        self.assertEqual(self.start()["state"], "screen")
+        self.visual()
+        with self.assertRaisesRegex(ValueError, "prior order"):
+            w.scan(self.root, all_models=True)
+        with self.assertRaisesRegex(ValueError, "prior order"):
+            self.preview()
+        self.assertEqual(self.submit.call_count, 1)
+
+    def test_local_collision_cannot_hide_pending_order(self):
+        self.submit.side_effect = TimeoutError
+        with patch.object(q, "sleep"):
+            self.start()
+        self.nodes.append(dict(self.nodes[0], shot_id="S02", scene_id="side"))
+        self.visual()
+        with self.assertRaisesRegex(ValueError, "prior order"):
+            q.preview(self.root, ["S02"], ["hf"], [])
+        with self.assertRaisesRegex(ValueError, "prior order"):
+            d.build(self.root)
+        self.assertIn("reconcile", w.ledger(self.root)[0].values())
+        self.assertEqual(self.submit.call_count, 1)
+
+    def test_visual_contract_cannot_substitute_for_performance_or_public_request(self):
+        self.visual()
+        node = self.nodes[0]
+        for override in [dict(local_design=dict(node["local_design"], focus="performance")),
+                         dict(local_design=dict(node["local_design"], check=" ")),
+                         dict(model="auto-free"), dict(public_prompt="Never send this.")]:
+            with self.subTest(override=override), patch.dict(node, override):
+                self.save()
+                with self.assertRaises(ValueError):
+                    self.preview()
+        self.submit.assert_not_called()
+
     def test_staged_prompt_change_blocks_send(self):
         original = q.preview
 
