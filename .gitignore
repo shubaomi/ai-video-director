@@ -12,6 +12,7 @@
 /references/*
 !/references/direction.md
 !/references/story-trailer.md
+!/references/program-animation.md
 !/references/local.md
 !/references/simulation.md
 !/references/zerogpu.md
@@ -30,6 +31,7 @@
 !/scripts/daily/studio.py
 !/scripts/daily/screening.py
 !/scripts/director.py
+!/scripts/frames.py
 !/scripts/media.py
 !/scripts/router.py
 !/scripts/zerogpu.py
@@ -37,6 +39,7 @@
 !/scripts/bigmodel.py
 /tests/*
 !/tests/test_delivery.py
+!/tests/test_frames.py
 !/tests/test_isolated.py
 !/tests/test_router.py
 !/tests/test_zerogpu.py
