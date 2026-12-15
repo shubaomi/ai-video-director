@@ -11,6 +11,7 @@
 !/agents/openai.yaml
 /references/*
 !/references/direction.md
+!/references/story-trailer.md
 !/references/local.md
 !/references/simulation.md
 !/references/zerogpu.md
