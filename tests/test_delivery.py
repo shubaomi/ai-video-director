@@ -68,6 +68,40 @@ class Movies(unittest.TestCase):
     def track(self):
         self.b.update(audio="music",track=d.ingest(self.root,self.base/"tone.wav","owned"))
 
+    def test_artwork_guidance(self):
+        shot = self.shots[0]
+        for color,ext in (("pink","webp"),("white","jpg"),("green","png")):
+            path = self.base/f"{color}.{ext}"
+            m.ff(["-f","lavfi","-i",f"color=c={color}:size=64x32","-frames:v","1",path])
+            self.project["references"].append(d.ingest(self.root,path,"owned"))
+        a,b,c = (r["sha256"] for r in self.project["references"])
+        shot.update(motion_required=True,local_design=dict(focus="performance",
+                    why="original art",check="track contact",art={"first":a,"last":b}))
+        shot["selection"] = d.selection_key(shot)
+        self.assertFalse(self.plan().get("pending"))
+        shot["local_design"]["art"] = {"first":b,"last":a}
+        self.assertIn("s0",self.plan()["pending"])
+        shot["local_design"]["art"] = {"reference":c}
+        self.assertIn("s0",self.plan()["pending"])
+        for bad in ({},{"last":b},{"first":"no-such-art"},{"first":shot["asset"]["sha256"]},
+                    {"first":a,"url":"example"},{"first":[]}, {"last":a,"reference":b}):
+            shot["local_design"]["art"] = bad
+            with self.assertRaisesRegex(ValueError,"artwork"):
+                self.plan()
+        bad_image = self.base/"empty.webp"
+        bad_image.write_bytes(b"broken image")
+        broken = d.ingest(self.root,bad_image,"owned")
+        self.project["references"].append(broken)
+        shot["local_design"]["art"] = {"first":broken["sha256"]}
+        with self.assertRaises(ValueError):
+            self.plan()
+        shot["local_design"]["art"] = {"first":a}
+        shot.pop("asset")
+        self.assertEqual(self.plan()["create_local"],["s0"])
+        d.asset(self.root,self.project["references"][0]).write_bytes(b"altered")
+        with self.assertRaisesRegex(ValueError,"altered"):
+            self.plan()
+
     def test_T01_direct(self):
         r = self.build()
         self.assertEqual(r["route"],"direct")

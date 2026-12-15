@@ -18,6 +18,7 @@ else:
 ACT = ("intent","anticipation","gaze","contact","weight","reaction","settle")
 CHECKS = ("rights","story","performance","joins","first_last","text","audio")
 ID = re.compile(r"[a-zA-Z0-9_-]{1,64}")
+STILLS = {".webp":"webp_pipe", ".jpg":"jpeg_pipe", ".jpeg":"jpeg_pipe", ".png":"png_pipe"}
 
 
 def need(ok, why):
@@ -88,8 +89,8 @@ def ingest(root, path, rights):
     read(root,"project.json")
     need(rights in ("owned","licensed"),"verify local rights")
     ext = path.suffix.lower()
-    need(ext in (".mp4",".mov",".webm",".mkv",".wav",".flac",".mp3",
-                 ".jpg",".jpeg",".png",".json",".md"), "unsupported asset")
+    need(ext in STILLS or ext in (".mp4",".mov",".webm",".mkv",".wav",".flac",".mp3",
+                                 ".json",".md"), "unsupported asset")
     fingerprint = sha(path)
     rel = "source/"+fingerprint+ext
     dest = local(root,rel)
@@ -185,7 +186,7 @@ def order_folder(root, sid):
     return local(root, ".local/wan/" + router.digest(sid))
 
 
-def check_direction(root, s):
+def check_direction(root, s, artwork):
     fields = ACT
     if "local_design" in s:
         need(not order_folder(root, s["shot_id"]).exists(),
@@ -198,6 +199,12 @@ def check_direction(root, s):
         need(s["model"] != "auto-free" and not any(k in s for k in
              ("public_prompt", "public_variants", "request_project", "request_shot")),
              "local design cannot be a provider request")
+        if "art" in design:
+            art = design["art"]
+            need(isinstance(art,dict) and art and art.keys() <= {"first","last","reference"}
+                 and ("last" not in art or "first" in art)
+                 and all(isinstance(v,str) and v in artwork for v in art.values()),
+                 "invalid or missing local artwork: "+s["shot_id"])
         if design["focus"] == "visual":
             fields = ("intent", "change", "settle")
     need(isinstance(s.get("action"), dict) and all(isinstance(v,str) and v.strip() for v in
@@ -217,6 +224,8 @@ def inspect(root):
     sources, pending, rejected = [], [], []
     joins = []
     selection_keys = {}
+    artwork = {ref["sha256"]:ref for ref in p["references"] if Path(ref["path"]).suffix in STILLS}
+    checked = set()
     for s in shots:
         sid,scene = s["shot_id"],s["scene_id"]
         need(ID.fullmatch(sid) and ID.fullmatch(scene) and sid not in seen,"shot id")
@@ -226,7 +235,13 @@ def inspect(root):
                     and not (isinstance(s.get("cut_reason"), str) and s["cut_reason"].strip())):
                 joins.append([previous["shot_id"], sid])
         seen.add(sid)
-        check_direction(root, s)
+        check_direction(root, s, artwork)
+        for key in s.get("local_design",{}).get("art",{}).values():
+            if key not in checked:
+                path = local(root,artwork[key]["path"])
+                media.ff(["-protocol_whitelist","file","-f",STILLS[path.suffix],"-i",path,
+                          "-map","0:v:0","-frames:v","1","-abort_on","empty_output","-f","null","-"])
+                checked.add(key)
         lock = (s["model"],s["cast"])
         need(locks.setdefault(scene,lock)==lock,"scene continuity lock: "+scene)
         need(isinstance(s["beats"],list) and all(isinstance(x,str) and x.strip()

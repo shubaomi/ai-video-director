@@ -22,6 +22,12 @@
 - 不填 auto-free、public_prompt、public_variants、request_project 或 request_shot，不复用有订单的镜号。plan 的 create_local 是待创作镜号，**由 Codex 制作**，不是脚本已生成的素材。先渲染、导入、复核，再对混合片中需要派单的部分使用对应通道。
 - 整片一次渲染可以用一个连续素材、多个 beats，另存按时间定位的段落与验收依据。P01 单次网格审片上限 600 帧，长文件走下方 plan → 实速复核 → build，不为适配网格强制拆片。音画已齐用 audio=keep，不再烧字或叠音乐；改本地设计、动作或必动要求也须重审。未核清权利或未能实看时保留预览，说明缺项，不填虚假证据。
 
+### 原画绑定（可选，仅本地）
+
+逐图 import PNG、JPEG 或 WebP，把返回对象加入 project.json 的 references。镜头的 local_design.art 是非空对象，键可用 first（首帧）、last（尾帧，须有 first）、reference（造型参考），值分别为对应图片的完整 sha256。例：只以造型为依据时仅填 reference，不要求画面从该姿势开始。多张图可绑定不同用途。图与镜头视频 asset 分开。
+
+plan 检查引用、哈希和首帧可解码，换图或换用途须重审。它不检查图意、动作或生成结果与参考的相似度。create_local 仍需宿主制作：本地动画或另行获准生成并取回的镜头，按实际制法填 model，再将视频独立导入复看。此字段不是图片上传或模型调用接口。
+
 ## 通用工程命令
 
 1. init film01：仅建立不存在的项目。加 --example 可建一份独立松果分镜。AI 据当次委托补齐 project.json 和 shots.json；不要把模板的零帧当数据。保留旧版本和手改说明，修改前保存可恢复副本。项目内路径一律相对，使用 /，不得穿越或链接。每份输入 JSON 顶层 schema_version 为整数 1。
