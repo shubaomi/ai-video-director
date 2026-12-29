@@ -122,6 +122,14 @@ def audio_filter(b, track_index, base):
     return [], ["-map",base] if base else []
 
 
+def aligned_audio(index,meta):
+    # Preserve the common source clock before trimming, including sub-frame
+    # starts. first_pts inserts leading silence or discards audio preroll.
+    delta = meta["audio_start"] - meta["start"]
+    return (f"[{index}:a:0]asetpts=PTS-STARTPTS+({delta:.9f})/TB,"
+            "aresample=48000:first_pts=0")
+
+
 def render(folder, out, sources, b, track):
     args,filters,layers = [],[],[]
     fps = Fraction(b["fps"])
@@ -137,7 +145,7 @@ def render(folder, out, sources, b, track):
         if use_original:
             if s["meta"]["audio"]:
                 offset = float(s["start"]/Fraction(s["meta"]["fps"]))
-                seq = f"[{i}:a]atrim=start={offset},asetpts=PTS-STARTPTS,aresample=48000,apad"
+                seq = aligned_audio(i,s["meta"])+f",atrim=start={offset},asetpts=PTS-STARTPTS,apad"
             else:
                 seq = "anullsrc=r=48000:cl=stereo"
             filters.append(seq+f",atrim=duration={dur}[a{i}]")
@@ -189,7 +197,7 @@ def copy_streams(folder, out, sources, b, track):
             duration = s["meta"]["duration"]
             if s["meta"]["audio"]:
                 args.extend(source(s["path"]))
-                start = f"[{base}:a:0]aresample=48000,apad"
+                start = aligned_audio(base,s["meta"])+",apad"
                 base += 1
             else:
                 start = "anullsrc=r=48000:cl=stereo"

@@ -2,6 +2,7 @@ import json
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from scripts import director as d
@@ -238,14 +239,69 @@ class Movies(unittest.TestCase):
         approve(self.root,r)
         result = d.deliver(self.root)
         self.assertEqual(result["kind"],"shot")
-        self.assertTrue((self.root/result["path"]).with_name("edit-handoff.json").exists())
+        handoff = (self.root/result["path"]).with_name("edit-handoff.json")
+        saved = d.read(self.root,handoff.relative_to(self.root).as_posix())
+        self.assertEqual(d.deliver(self.root)["sha256"],result["sha256"])
+        put(handoff,dict(saved,start=0))
+        with self.assertRaisesRegex(ValueError,"handoff"):
+            d.deliver(self.root)
+        handoff.unlink()
+        with self.assertRaisesRegex(ValueError,"handoff"):
+            d.deliver(self.root)
+        self.assertFalse(handoff.exists())
 
     def test_T12_package(self):
         r = self.build()
         approve(self.root,r)
         delivered = d.deliver(self.root)
-        self.assertEqual(d.package(self.root)["route"],"package_only")
+        with patch.object(m,"probe",side_effect=AssertionError("probed source")), \
+             patch.object(d,"deliver",side_effect=AssertionError("writable route")):
+            self.assertEqual(d.package(self.root)["route"],"package_only")
         self.assertEqual(d.sha(self.root/delivered["path"]),r["sha256"])
+        self.b["required"] = ["new ending"]
+        self.save()
+        with self.assertRaises(ValueError):
+            d.package(self.root)
+
+    def test_reuse_requires_consistent_approval_and_master(self):
+        r = self.build()
+        approve(self.root,r)
+        saved = d.deliver(self.root)
+        master = self.root/saved["path"]
+        receipt = master.with_name("delivery.json")
+        saved = d.read(self.root,receipt.relative_to(self.root).as_posix())
+        put(receipt,dict(saved,review=dict(saved["review"],decision="rejected")))
+        for reuse in (d.deliver,d.package):
+            with self.assertRaises(ValueError):
+                reuse(self.root)
+        put(receipt,saved)
+        approve(self.root,r,"rejected")
+        with self.assertRaises(ValueError):
+            d.package(self.root)
+        approve(self.root,r)
+        master.write_bytes(b"replacement")
+        with self.assertRaises(ValueError):
+            d.package(self.root)
+
+    def test_source_offset_before_retiming(self):
+        meta = m.probe(self.root/self.shots[0]["asset"]["path"])
+        self.shots[0].update(start=6,stop=18)
+        self.shots[0]["selection"] = d.selection_key(self.shots[0])
+        self.b["frames"] = 12
+        self.track()
+        for mode in ("mix","keep"):
+            self.b["audio"] = mode
+            if mode=="keep":
+                self.b.pop("track")
+            with patch.object(m,"probe",side_effect=lambda path, sound=False:
+                              4.0 if sound else dict(meta,audio_start=.25)):
+                with self.assertRaisesRegex(ValueError,"offset"):
+                    self.plan()
+        with patch.object(m,"probe",return_value=dict(meta,audio_start=.01)):
+            self.assertEqual(self.plan()["strategy"],"render")
+        self.b["audio"] = "mute"
+        with patch.object(m,"probe",return_value=dict(meta,audio_start=.25)):
+            self.assertEqual(self.plan()["strategy"],"render")
 
     def test_T13_review(self):
         self.shots[0]["review"]="received"
@@ -275,6 +331,26 @@ class Movies(unittest.TestCase):
         approve(self.root,r)
         d.deliver(self.root)
         self.assertEqual(d.handoff(self.root, "alternate cut")["route"],"optional_handoff")
+        (self.root/self.shots[0]["asset"]["path"]).write_bytes(b"changed")
+        self.assertEqual(d.package(self.root)["route"],"package_only")
+        with self.assertRaisesRegex(ValueError,"altered asset"):
+            d.handoff(self.root,"another cut")
+        self.assertEqual(len(list((self.root/"handoffs").iterdir())),1)
+
+    def test_alignment_preserves_small_relative_offsets(self):
+        for delta in (-.04,.04):
+            with self.subTest(delta=delta):
+                aligned = m.aligned_audio(0,dict(audio_start=1+delta,start=1))
+                # A short impulse at source 300 ms should land at 50 ms + delta
+                # after a 250 ms trim. Check decoded samples, not container length.
+                output = subprocess.check_output([
+                    "ffmpeg","-v","error","-f","lavfi","-i",
+                    "aevalsrc=if(between(t\\,0.30\\,0.31)\\,0.5\\,0):s=48000:d=0.5",
+                    "-filter_complex",aligned+",atrim=start=0.25,asetpts=PTS-STARTPTS",
+                    "-f","s16le","-",
+                ])
+                onset = next(i for i in range(0,len(output),2) if output[i+1]>16)
+                self.assertAlmostEqual(onset/96000,.05+delta,delta=.001)
 
     def test_half_frame_rounding(self):
         path = self.base / "half.mp4"

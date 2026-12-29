@@ -258,6 +258,9 @@ def inspect(root):
                 or not s["evidence"].strip()):
             pending.append(sid)
         meta = media.probe(path)
+        if b["audio"] in ("keep","mix") and meta["audio"]:
+            need(abs(meta["audio_start"]-meta["start"])<=.055,
+                 f"{sid}: source audio offset exceeds 55 ms; align before keeping audio")
         a,z = s.get("start",0),s.get("stop",meta["frames"])
         need(type(a)==type(z)==int and 0<=a<z<=meta["frames"],"shot bounds")
         # FFmpeg fps uses nearest with half ties away from zero, not banker's rounding.
@@ -353,23 +356,53 @@ def handoff_data(root,r,purpose):
                 fps=b["fps"],safe_area=b.get("safe_area"))
 
 
+def approval(root,fingerprint,digest):
+    rv = review(root,fingerprint)
+    need(rv.get("decision")=="approved" and rv.get("sha256")==digest
+         and all(isinstance(rv.get(k),str) and rv[k].strip() for k in ("reviewer","evidence")) and
+         isinstance(rv.get("checks"),dict) and
+         all(rv["checks"].get(k) is True for k in CHECKS),"explicit version-bound review required")
+    return rv
+
+
+def current_version(root):
+    p = read(root,"project.json")
+    shots = read(root,"shots.json")["shots"]
+    need(p["rights"]=="local_only","local project only")
+    return router.digest([p,shots]),p["brief"]
+
+
+def verified_delivery(root,fingerprint,kind,digest=None):
+    """Read only the approved delivery, never assemble or promote a candidate."""
+    folder = "deliveries/"+fingerprint
+    need(local(root,folder+"/delivery.json").is_file(),kind+" not delivered")
+    saved = read(root,folder+"/delivery.json")
+    need(saved.get("kind")==kind and saved.get("fingerprint")==fingerprint
+         and saved.get("state")=="delivered" and saved.get("published") is False
+         and saved.get("pending")==[] and saved.get("path")==folder+"/"+kind+".mp4"
+         and (digest is None or digest==saved.get("sha256"))
+         and sha(local(root,saved["path"]))==saved.get("sha256"),"modified delivery")
+    current,b = current_version(root)
+    need(current==fingerprint and b["deliverable"]==kind,"project changed during reuse")
+    need(saved.get("review")==approval(root,current,saved["sha256"]),"conflicting approval")
+    if b["timeline_owner"]=="editor":
+        name = folder+"/edit-handoff.json"
+        need(local(root,name).is_file(),"missing handoff")
+        expected = dict(schema_version=1,**handoff_data(root,saved,b["purpose"]))
+        need(router.digest(read(root,name))==router.digest(expected),"modified handoff")
+    return saved
+
+
 def deliver(root):
     report = plan(root)
     need(report.get("strategy"),"unselected or rejected")
     r = candidate(root,report)
-    rv = review(root,r["fingerprint"])
-    need(rv.get("decision")=="approved" and rv.get("sha256")==r["sha256"]
-         and all(isinstance(rv.get(k),str) and rv[k].strip() for k in ("reviewer","evidence")) and
-         all(rv["checks"].get(k) is True for k in CHECKS),"explicit version-bound review required")
+    rv = approval(root,r["fingerprint"],r["sha256"])
     folder = "deliveries/"+r["fingerprint"]
     dest = local(root,folder)
     name = r["kind"]+".mp4"
     if dest.exists():
-        saved = read(root,folder+"/delivery.json")
-        need(all(saved[k]==r[k] for k in ("kind","fingerprint","sha256")) and
-             saved["path"]==folder+"/"+name and
-             sha(local(root,saved["path"]))==r["sha256"],"modified delivery")
-        return saved
+        return verified_delivery(root,r["fingerprint"],r["kind"],r["sha256"])
     dest.parent.mkdir(exist_ok=True)
     b = brief(root)["brief"]
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
@@ -384,24 +417,30 @@ def deliver(root):
         if b["timeline_owner"]=="editor":
             write(stage/"edit-handoff.json",**handoff_data(root,data,b["purpose"]))
         write(stage/"delivery.json",**data)
+        need(current_version(root)[0]==r["fingerprint"] and review(root,r["fingerprint"])==rv,
+             "project or approval changed during delivery")
         stage.rename(dest)
     return data
 
 
 def package(root):
     """Read-only packaging input, with no authority to create or approve a new movie."""
-    report = plan(root)
-    need(report.get("strategy") and report["kind"]=="master","need a current master")
-    folder = "deliveries/"+report["fingerprint"]
-    need(local(root,folder+"/delivery.json").exists(),"master not delivered")
-    r = deliver(root)
+    fingerprint,b = current_version(root)
+    need(b["deliverable"]=="master" and b["timeline_owner"]=="director","need a current master")
+    r = verified_delivery(root,fingerprint,"master")
     return dict(route="package_only",path=r["path"],sha256=r["sha256"],published=False)
 
 
 def handoff(root,purpose):
     need(purpose.strip(),"explicit alternative edit purpose required")
+    fingerprint,_ = current_version(root)
     r = package(root)
     data = handoff_data(root,r,purpose)
+    for shot in read(root,"shots.json")["shots"]:
+        asset(root,shot["asset"])
+    need(current_version(root)[0]==fingerprint and
+         r["path"]=="deliveries/"+fingerprint+"/master.mp4","project changed during handoff")
+    approval(root,fingerprint,r["sha256"])
     folder = local(root,"handoffs/"+router.digest(data))
     folder.mkdir(parents=True,exist_ok=False)
     write(folder/"edit-handoff.json",**data)

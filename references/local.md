@@ -35,7 +35,10 @@ plan 检查引用、哈希和首帧可解码，换图或换用途须重审。它
 3. plan：只读分流。没有镜头时先给缺失情节。received / 待审素材返回 review，明确否决或禁止情节返回 needs_revision。未选定、时长不足、角色锁不一致、未知版本或缺少授权均不得交片。对照 entry/exit 检查所有接点，revision 是相对最新构建的提示。
 4. build：仅已有本地合成委托才执行。输出 versions/指纹/candidate.mp4 与 candidate.json；有组装时带 timeline.json，添加文字时带 text.srt。保留原镜头及时间轴，需要无字修订时从原片另起版本，不处理烧字片。已存在的同版必须校验，不覆盖。现场有错误就停，勿手改摘要绕过。
 5. 复看实际候选后记录决定。review.json：schema_version、fingerprint、sha256 精确对应 candidate.json；decision 为 approved 或 rejected，reviewer 是实际决策人，evidence 是明确授权及复看依据，checks 分项 rights、story、performance、joins、first_last、text、audio。批准要求全部为布尔 true，无此项也要先核实确实不适用。仅按真实确认写入，未确认不建批准文件。保留旧记录备份；否决时注明镜头、原因并修改相应选片。工具检查内容和版本绑定，不认证签名者。
-6. deliver：生成 deliveries/指纹/ 下的 master.mp4 或 shot.mp4 及 delivery.json；补镜含 edit-handoff.json。package 只返回已交付母版引用用于独立备稿，绝不重编码或上传。仅接到明确另剪请求时 handoff --purpose "实际用途"，输出限于工程内使用的清单。若另行提供工作副本只复制获准内容，绝不把整个项目交出去。
+6. deliver：生成 deliveries/指纹/ 下的 master.mp4 或 shot.mp4 及 delivery.json；给剪辑方的补镜含 edit-handoff.json。复用时核对现有审核与存档、交付哈希和补镜交接内容，冲突或缺件停下，不覆盖。交镜核对目标帧区间 [start, stop)、fps、安全区与声音分工；source 中的裁点属于源镜头，不能当插入帧。
+7. package 只读核对当前工程指纹、已交付母版和批准记录，返回母版路径与摘要；不要求重新探测源镜头，不生成平台物料，不证明原料可用于再剪。仅接到明确另剪请求时 handoff --purpose "实际用途"，再次核对源镜头与使用权，输出仅供工程内使用的清单。若另行提供工作副本只复制获准内容，不交出整个项目。
+
+保留同期声：keep 仅保留已有声音。明确要求有声时，先确认有对应声轨，交镜前实听首尾及动作落点；不能以轨道存在或总时长相等代替。keep/mix 的源音画起点差超过 55 ms 时先停，保留源片，核实后在副本校准再导入重审。容差内的短偏移在裁切与拼接中按相对时间处理，不能把晚到的人声提前。
 
 ## 项目合同
 
